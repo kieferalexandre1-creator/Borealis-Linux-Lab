@@ -3,6 +3,7 @@
 **Alexandre Kiefer** · Technicien support, systèmes & réseaux, orienté cybersécurité
 📍 Savigny-sur-Orge, Île-de-France · 🔗 [Portfolio](https://kieferalexandre1-creator.github.io/) · [LinkedIn](https://www.linkedin.com/in/alexandre-kiefer-847334282/) · [GitHub](https://github.com/kieferalexandre1-creator)
 
+[![Qualité du code](https://github.com/kieferalexandre1-creator/Borealis-Linux-Lab/actions/workflows/qualite.yml/badge.svg)](https://github.com/kieferalexandre1-creator/Borealis-Linux-Lab/actions/workflows/qualite.yml)
 ![Statut](https://img.shields.io/badge/Statut-En%20cours%20·%20chapitre%207-22d3ee)
 ![Docker](https://img.shields.io/badge/Docker-conteneur%20durci-2496ED?logo=docker&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian%2013-Trixie-A81D33?logo=debian&logoColor=white)
@@ -59,6 +60,7 @@ Construire progressivement un environnement Linux pour pratiquer, sur des machin
 | `BOREALIS-CTL` | Debian 13 | Administration centralisée · Ansible | `192.168.56.32` | ⏳ Chapitre 7 |
 
 Réseau du laboratoire : `192.168.56.0/24` (réseau privé hôte VirtualBox), administré depuis un poste Windows.
+Schéma détaillé, flux autorisés et couches de sécurité : [docs/architecture.md](docs/architecture.md).
 
 <img width="1672" height="941" alt="Schéma réseau Borealis" src="https://github.com/user-attachments/assets/6e91e552-ddd4-44a0-8e07-b15eaa77f5e7" />
 
@@ -433,6 +435,15 @@ crontab -e
 
 Le rapport est généré automatiquement toutes les 6 heures.
 
+### 6.4 Scripts complémentaires
+
+| Script | Rôle |
+|---|---|
+| [`scripts/backup.sh`](scripts/backup.sh) | Archive `/srv/borealis` en conservant propriétaires et droits (SetGID compris), empreinte **SHA-256**, rotation des 7 dernières archives, option `--verifier` pour contrôler la dernière sauvegarde |
+| [`scripts/audit-comptes.sh`](scripts/audit-comptes.sh) | Contrôle des comptes : UID 0 en double, comptes sans mot de passe, shells de connexion, dernières connexions, clés SSH autorisées, membres de `sudo` et `borealis-admin`, règles `NOPASSWD` |
+
+Ces scripts sont déployés sur chaque serveur et planifiés par Ansible (playbook `06-scripts-cron.yml`) : supervision toutes les 6 h, sauvegarde chaque nuit à 2 h, audit des comptes chaque lundi, journaux avec rotation.
+
 ---
 
 ## Chapitre 7 · Ansible (en cours)
@@ -445,8 +456,9 @@ Objectif : administrer les serveurs depuis une machine dédiée, **BOREALIS-CTL*
 | [`01-baseline.yml`](ansible/playbooks/01-baseline.yml) | Mises à jour, paquets de base, fuseau horaire, et le **chapitre 2 en code** (groupes, comptes, dossiers SetGID) |
 | [`02-ssh-ufw.yml`](ansible/playbooks/02-ssh-ufw.yml) | Durcissement SSH (fichier validé par `sshd -t` avant installation), SSH limité à `192.168.56.0/24`, refus par défaut, fail2ban |
 | [`03-verification.yml`](ansible/playbooks/03-verification.yml) | Contrôles de conformité automatisés : échoue si une règle n'est pas appliquée |
+| [`06-scripts-cron.yml`](ansible/playbooks/06-scripts-cron.yml) | Déploie supervision, sauvegarde et audit des comptes, avec leurs tâches planifiées et la rotation des journaux |
 
-Les playbooks passent `ansible-playbook --syntax-check` et `ansible-lint` (profil *production*). Les résultats sur le lab (exécution, test d'idempotence `changed=0`, test négatif) seront ajoutés ici avec leurs captures.
+Les playbooks passent `ansible-playbook --syntax-check` et `ansible-lint` (profil *production*), contrôlés automatiquement à chaque modification du dépôt par GitHub Actions ([`.github/workflows/qualite.yml`](.github/workflows/qualite.yml)), comme les scripts avec ShellCheck. Les résultats sur le lab (exécution, test d'idempotence `changed=0`, test négatif) seront ajoutés ici avec leurs captures.
 
 <!-- Captures du chapitre 7 à ajouter (fichiers dans docs/captures/) :
 ![Ansible ping](docs/captures/07-04-ping.png)
@@ -500,6 +512,7 @@ Fiches d'exploitation rédigées à partir du lab, dans [`docs/procedures/`](doc
 | [Mises à jour](docs/procedures/03-mises-a-jour.md) | Patch mensuel avec contrôle |
 | [Ajouter un serveur](docs/procedures/04-ajouter-serveur.md) | Nouvelle VM conforme en quelques minutes |
 | [Service conteneurisé](docs/procedures/05-service-docker.md) | Exploitation du conteneur web |
+| [Restaurer une sauvegarde](docs/procedures/06-restaurer-sauvegarde.md) | Restauration d'un fichier ou de tout `/srv/borealis` |
 
 Le [bilan du lab](docs/BILAN.md) sera complété avec les résultats mesurés du chapitre 9.
 
@@ -510,7 +523,11 @@ Le [bilan du lab](docs/BILAN.md) sera complété avec les résultats mesurés du
 ```
 Borealis-Linux-Lab/
 ├── README.md
-├── scripts/monitoring.sh             # chapitre 6
+├── .github/workflows/qualite.yml     # contrôle qualité automatique (ShellCheck, ansible-lint)
+├── scripts/
+│   ├── monitoring.sh                 # supervision (chapitre 6)
+│   ├── backup.sh                     # sauvegarde vérifiée par SHA-256, rotation
+│   └── audit-comptes.sh              # audit des comptes et des accès
 ├── ansible/                          # chapitres 7 à 9
 │   ├── ansible.cfg
 │   ├── inventory.ini
@@ -522,10 +539,12 @@ Borealis-Linux-Lab/
 │       ├── 03-verification.yml       # conformité automatisée
 │       ├── 04-docker.yml             # Docker et conteneur web durci
 │       ├── 05-audit-lynis.yml        # audit de sécurité
-│       └── templates/
+│       ├── 06-scripts-cron.yml       # scripts d'exploitation planifiés
+│       └── templates/                # sshd, fail2ban, Docker, page web
 ├── tests/run-tests.sh                # chapitre 9 : tests fonctionnels et négatifs
 └── docs/
-    ├── procedures/                   # chapitre 10 : fiches d'exploitation
+    ├── architecture.md               # schéma, adressage, flux, couches de sécurité
+    ├── procedures/                   # chapitre 10 : 6 fiches d'exploitation
     ├── BILAN.md                      # bilan du lab
     ├── audits/                       # rapports Lynis
     └── captures/                     # captures d'écran
