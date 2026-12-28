@@ -5,7 +5,7 @@
 
 [![Qualité du code](https://github.com/kieferalexandre1-creator/Borealis-Linux-Lab/actions/workflows/qualite.yml/badge.svg)](https://github.com/kieferalexandre1-creator/Borealis-Linux-Lab/actions/workflows/qualite.yml)
 ![Statut](https://img.shields.io/badge/Statut-En%20cours%20·%20chapitre%207-22d3ee)
-![Docker](https://img.shields.io/badge/Docker-conteneur%20durci-2496ED?logo=docker&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-prévu-2496ED?logo=docker&logoColor=white)
 ![Debian](https://img.shields.io/badge/Debian%2013-Trixie-A81D33?logo=debian&logoColor=white)
 ![Bash](https://img.shields.io/badge/Bash-121011?logo=gnubash&logoColor=white)
 ![OpenSSH](https://img.shields.io/badge/OpenSSH-durci-2496ED)
@@ -471,6 +471,9 @@ Les playbooks passent `ansible-playbook --syntax-check` et `ansible-lint` (profi
 ---
 
 ## Chapitre 8 · Docker
+
+> [!IMPORTANT]
+> Chapitre **pas encore réalisé** : BOREALIS-SRV02 n'est pas encore créé. Le playbook est prêt et vérifié.
 
 Objectif : héberger un service sur **BOREALIS-SRV02** (`192.168.56.31`) dans un conteneur **durci**, déployé par Ansible ([`04-docker.yml`](ansible/playbooks/04-docker.yml)).
 
