@@ -1152,3 +1152,144 @@ J'ajoute la ligne suivante :
 Je remplace `UTILISATEUR` par le nom de mon compte Debian.
 
 Cette configuration permet d'exécuter le script automatiquement toutes les six heures.
+
+Chapitre 7 · Ansible depuis BOREALIS-CTL
+
+Ce fichier est pour toi, ne le mets pas sur GitHub. Fais les étapes dans l'ordre. À chaque 📸, fais une capture d'écran : ce sont tes preuves pour le README. À la fin, tu me renvoies tes captures et ce qui s'est passé (même les erreurs) : je rédige le chapitre 7 du README avec TES vrais résultats.
+
+Durée estimée : 2 à 3 h.
+
+Étape 0 · Avant de commencer (sur SRV01)
+Vérifie que tu te connectes toujours en clé depuis Windows : ssh alex@192.168.56.30
+Vérifie que alex peut utiliser sudo : sudo -v
+Fais un instantané (snapshot) VirtualBox de BOREALIS-SRV01, nommé avant-ansible. Si un playbook casse quelque chose, tu reviens en arrière en 1 clic.
+Étape 1 · Créer BOREALIS-CTL
+Dans VirtualBox : clic droit sur BOREALIS-SRV01 → Cloner → nom BOREALIS-CTL, politique d'adresse MAC : Générer de nouvelles adresses MAC, clone intégral.
+Démarre BOREALIS-CTL et connecte-toi dans la console VirtualBox.
+Renomme la machine :
+bash
+sudo hostnamectl set-hostname borealis-ctl
+sudo sed -i 's/borealis-srv01/borealis-ctl/g' /etc/hosts
+Change l'adresse IP en 192.168.56.32. Regarde d'abord comment l'IP est configurée :
+bash
+cat /etc/network/interfaces
+
+Remplace 192.168.56.30 par 192.168.56.32 dans ce fichier, puis :
+
+bash
+sudo systemctl restart networking
+hostname -I        # doit afficher 192.168.56.32
+Un clone garde les mêmes clés d'hôte SSH que l'original : on les régénère.
+bash
+sudo rm /etc/ssh/ssh_host_*
+sudo dpkg-reconfigure openssh-server
+sudo systemctl restart ssh
+Depuis Windows, teste : ssh alex@192.168.56.32 (Windows va signaler une nouvelle empreinte : c'est normal, réponds yes.)
+
+Étape 2 · Clé SSH dédiée à Ansible (sur CTL)
+
+CTL doit pouvoir se connecter à SRV01 sans mot de passe. On lui crée sa propre clé.
+
+bash
+ssh-keygen -t ed25519 -C "ansible@borealis-ctl"      # Entrée, Entrée (pas de phrase de passe pour le lab)
+cat ~/.ssh/id_ed25519.pub                             # copie cette ligne
+
+Le mot de passe SSH est désactivé sur SRV01, donc ssh-copy-id ne marchera pas. Depuis ta session Windows connectée à SRV01 :
+
+bash
+nano ~/.ssh/authorized_keys     # colle la clé de CTL sur une NOUVELLE ligne, enregistre
+
+Retour sur CTL :
+
+bash
+ssh alex@192.168.56.30 hostname     # doit répondre borealis-srv01 sans mot de passe
+
+Étape 3 · Installer Ansible (sur CTL)
+bash
+sudo apt update
+sudo apt install -y ansible git
+ansible --version
+
+Le paquet Debian ansible contient déjà les collections utilisées (community.general pour UFW et le fuseau horaire).
+
+Étape 4 · Récupérer les fichiers du dépôt (sur CTL)
+
+Une fois les fichiers ansible/ et scripts/ poussés sur GitHub (voir la fin du guide) :
+
+bash
+cd ~
+git clone https://github.com/kieferalexandre1-creator/Borealis-Linux-Lab.git
+cd Borealis-Linux-Lab/ansible
+Étape 5 · sudo sans mot de passe pour alex (sur SRV01)
+
+Sinon Ansible devra te demander le mot de passe sudo à chaque lancement (-K). Les deux marchent ; pour un lab, le plus simple :
+
+bash
+echo 'alex ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/90-alex
+sudo chmod 440 /etc/sudoers.d/90-alex
+sudo visudo -c        # doit répondre "parsed OK"
+
+Si tu préfères garder le mot de passe sudo, ajoute -K à toutes les commandes ansible-playbook ci-dessous.
+
+Étape 6 · Premier test : ping
+bash
+ansible-playbook playbooks/00-ping.yml
+
+Résultat attendu : ok=3 pour borealis-srv01, et le message Debian 13 (192.168.56.30).
+
+Étape 7 · Socle de base (chapitre 2 en code)
+
+D'abord à blanc (Ansible montre ce qu'il ferait sans rien changer) :
+
+bash
+ansible-playbook playbooks/01-baseline.yml --check --diff
+
+Puis pour de vrai :
+
+bash
+ansible-playbook playbooks/01-baseline.yml
+
+Les groupes, comptes et dossiers existent déjà depuis le chapitre 2 : la plupart des tâches doivent être ok (vert) et pas changed (jaune). C'est la preuve que ton chapitre 2 et le playbook décrivent le même état.
+
+Test d'idempotence : relance exactement la même commande. Le récapitulatif doit afficher changed=0.
+
+Étape 8 · Durcissement SSH, UFW et fail2ban
+
+⚠️ Garde ta session Windows ouverte sur SRV01 pendant cette étape.
+
+bash
+ansible-playbook playbooks/02-ssh-ufw.yml --check --diff
+ansible-playbook playbooks/02-ssh-ufw.yml
+
+Ce playbook :
+
+installe un fichier /etc/ssh/sshd_config.d/10-borealis-hardening.conf, vérifié par sshd -t avant d'être posé ;
+n'autorise SSH que depuis 192.168.56.0/24, avant de passer en refus par défaut ;
+active fail2ban (bannissement 1 h après 5 échecs en 10 min).
+
+Ensuite, depuis Windows, ouvre une nouvelle connexion : ssh alex@192.168.56.30 → elle doit marcher.
+
+Sur SRV01 :
+
+bash
+sudo ufw status verbose
+sudo fail2ban-client status sshd
+
+Capture 6 : ufw status verbose (règle 22/tcp ALLOW IN 192.168.56.0/24). 📸 Capture 7 : fail2ban-client status sshd.
+
+Point d'attention : le fichier contient AllowGroups borealis-admin. Seuls les membres de ce groupe peuvent se connecter en SSH (alex l'est). dev01 et web01 ne peuvent plus ouvrir de session SSH : c'est voulu.
+
+Étape 9 · Contrôles de conformité automatisés
+
+bash
+ansible-playbook playbooks/03-verification.yml
+
+Chaque contrôle doit être vert avec son message : « SSH durci… », « UFW actif… », et une ligne par dossier /srv/borealis/... avec son groupe et 02770.
+
+Si ça bloque
+Symptôme	Cause probable	Solution
+UNREACHABLE	clé de CTL absente sur SRV01	refaire l'étape 2
+Missing sudo password	sudo demande un mot de passe	étape 5, ou ajouter -K
+couldn't resolve module community.general.ufw	collection absente	sudo apt install ansible (pas ansible-core)
+Plus d'accès SSH à SRV01	erreur de règle	console VirtualBox → sudo ufw disable, ou restaurer l'instantané avant-ansible
+Host key verification failed	1re connexion de CTL vers SRV01	ssh alex@192.168.56.30 une fois et répondre yes
